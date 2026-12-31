@@ -1,0 +1,40 @@
+name: Baltic audio pilot
+on:
+  push:
+    paths:
+      - '.github/workflows/baltic-audio.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install edge-tts
+      - name: Generate test recordings
+        run: |
+          node -e "const fs=require('fs');const vm=require('vm');const rows=vm.runInNewContext(fs.readFileSync('dist/phrases.js','utf8')+';languages');fs.writeFileSync('/tmp/baltic.json',JSON.stringify(rows.filter(r=>['et-EE','lt-LT'].includes(r[2]))))"
+          python - <<'PY'
+          import asyncio, json, pathlib, edge_tts
+          async def main():
+              rows=json.load(open('/tmp/baltic.json'))
+              assert len(rows)==2 and all(len(r[3])==10 for r in rows)
+              voices={'et-EE':'et-EE-AnuNeural','lt-LT':'lt-LT-OnaNeural'}
+              for _,_,locale,phrases in rows:
+                  folder=pathlib.Path('audio')/locale
+                  folder.mkdir(parents=True,exist_ok=True)
+                  for i,phrase in enumerate(phrases):
+                      target=folder/f'{i}.mp3'
+                      await edge_tts.Communicate(phrase[1],voices[locale]).save(str(target))
+                      assert target.stat().st_size>1000
+          asyncio.run(main())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baltic-audio-pilot
+          path: audio/
+          if-no-files-found: error
