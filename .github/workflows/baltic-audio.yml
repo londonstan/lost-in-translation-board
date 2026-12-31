@@ -5,7 +5,7 @@ on:
       - '.github/workflows/baltic-audio.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   generate:
     runs-on: ubuntu-latest
@@ -38,3 +38,28 @@ jobs:
           name: baltic-audio-pilot
           path: audio/
           if-no-files-found: error
+      - name: Integrate recordings and publish
+        run: |
+          mkdir -p dist/audio
+          cp -r audio/* dist/audio/
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('dist/index.html')
+          s=p.read_text()
+          old="let voice=findVoice(locale);"
+          new="""if(['et-EE','lt-LT'].includes(locale)){const audio=new Audio('./audio/'+locale+'/'+index+'.mp3');active=button;button.classList.add('playing');status.textContent='Playing…';window.balticAudio=audio;audio.onended=()=>{if(token!==playToken)return;button.classList.remove('playing');active=null;status.textContent='Tap a phrase to hear it.'};audio.play().catch(()=>{if(token===playToken){button.classList.remove('playing');speechError('Recording unavailable. Try refreshing.')}});return}let voice=findVoice(locale);"""
+          assert old in s
+          s=s.replace(old,new,1).replace('function stop(){playToken++;','function stop(){playToken++;window.balticAudio?.pause();window.balticAudio=null;')
+          p.write_text(s)
+          p=Path('dist/sw.js')
+          s=p.read_text().replace('phraseboard-v8','phraseboard-v9')
+          files=[str(f.relative_to('dist')) for f in Path('dist/audio').rglob('*.mp3')]
+          assert len(files)==20
+          s=s.replace("const ASSETS=[","const ASSETS["+''.join("'./"+f+"'," for f in files))
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist
+          git commit -m "Add Baltic audio fallback and offline recordings"
+          git push
