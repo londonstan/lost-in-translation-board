@@ -32,7 +32,7 @@ header{justify-content:flex-end;min-height:31px}.picker{padding:2px 7px}.languag
 <script src="./phrases.js"></script><script>
 const $=id=>document.getElementById(id); let selected=0, active=null, utterance=null, playToken=0; try { selected=Number(localStorage.getItem('lit-language'))||0 } catch{} if(!languages[selected])selected=0;
 const status=$('status');const synth=window.speechSynthesis;let voices=[];function loadVoices(){voices=synth?.getVoices()||[]}loadVoices();if(synth)synth.addEventListener('voiceschanged',loadVoices);
-function stop(){playToken++;synth?.cancel();active?.classList.remove('playing');active=null;utterance=null}
+function stop(){playToken++;window.balticAudio?.pause();window.balticAudio=null;synth?.cancel();active?.classList.remove('playing');active=null;utterance=null}
 const urduHindi=[
 'अरे धत','दिमाग़ छुट्टी पर है','जेब में हवा चल रही है','मैं निचोड़ा हुआ लीमूं हूँ','चोंच बंद करो','जाओ हवा खाओ','क्या खिचड़ी है','चाँद से टपके हो','दाल में कुछ काला है','रज़ाई गरम करें'
 ];
@@ -43,7 +43,7 @@ const serbianLatin={'а':'a','б':'b','в':'v','г':'g','д':'d','ђ':'đ','е':
 function latinSerbian(text){return text.replace(/[А-Яа-яЂђЈјЉљЊњЋћЏџ]/gu,c=>{const lower=c.toLowerCase(),v=serbianLatin[lower];return v?(c===lower?v:v[0].toUpperCase()+v.slice(1)):c})}
 let errorTimer;
 function speechError(message){clearTimeout(errorTimer);status.classList.add('error');status.textContent=message;errorTimer=setTimeout(()=>status.classList.remove('error'),4500)}
-function speak(text,locale,button,index){stop();clearTimeout(errorTimer);status.classList.remove('error');const token=playToken;if(!synth||!window.SpeechSynthesisUtterance){speechError('Speech is unavailable in this browser. Try Safari.');return}loadVoices();let voice=findVoice(locale);if(locale==='ur-PK'&&!voice){locale='hi-IN';text=urduHindi[index]||text;voice=findVoice(locale)}
+function speak(text,locale,button,index){stop();clearTimeout(errorTimer);status.classList.remove('error');const token=playToken;if(!synth||!window.SpeechSynthesisUtterance){speechError('Speech is unavailable in this browser. Try Safari.');return}loadVoices();if(['et-EE','lt-LT'].includes(locale)){const audio=new Audio('./audio/'+locale+'/'+index+'.mp3');active=button;button.classList.add('playing');status.textContent='Playing…';window.balticAudio=audio;audio.onended=()=>{if(token!==playToken)return;button.classList.remove('playing');active=null;status.textContent='Tap a phrase to hear it.'};audio.play().catch(()=>{if(token===playToken){button.classList.remove('playing');speechError('Recording unavailable. Try refreshing.')}});return}let voice=findVoice(locale);if(locale==='ur-PK'&&!voice){locale='hi-IN';text=urduHindi[index]||text;voice=findVoice(locale)}
 if(locale==='sr-RS'&&!voice){locale='hr-HR';text=latinSerbian(text);voice=findVoice(locale)}
 if(!voice){speechError('No suitable voice on this phone for '+languages[selected][1]+'.');return}
 const spoken=cleanSpeech(text);if(!spoken)return;utterance=new SpeechSynthesisUtterance(spoken);utterance.lang=voice?.lang||locale;if(voice)utterance.voice=voice;utterance.rate=.95;active=button;button.classList.add('playing');status.textContent='Playing…';utterance.onend=()=>{if(token!==playToken)return;button.classList.remove('playing');active=null;status.textContent='Tap a phrase to hear it.'};utterance.onerror=e=>{if(token!==playToken)return;button.classList.remove('playing');active=null;speechError('Voice unavailable. Try enabling this language in your phone’s speech settings.')};synth.speak(utterance)}
