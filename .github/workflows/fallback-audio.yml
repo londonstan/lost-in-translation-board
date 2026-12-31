@@ -1,0 +1,60 @@
+name: Fallback audio repair
+on:
+  push:
+    paths:
+      - '.github/workflows/fallback-audio.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
+      - name: Generate and validate native recordings
+        run: |
+          node -e "const fs=require('fs');const vm=require('vm');fs.writeFileSync('/tmp/rows.json',JSON.stringify(vm.runInNewContext(fs.readFileSync('dist/phrases.js','utf8')+';languages')))"
+          python - <<'PY'
+          import json,pathlib,subprocess,shutil
+          targets={'hy-AM':'hy','eu-ES':'eu','or-IN':'or','pa-IN':'pa','sa-IN':'sa'}
+          done=[]
+          for _,name,locale,phrases in json.load(open('/tmp/rows.json')):
+              if locale not in targets: continue
+              folder=pathlib.Path('/tmp/audio')/locale
+              folder.mkdir(parents=True,exist_ok=True)
+              try:
+                  for i,phrase in enumerate(phrases):
+                      subprocess.run(['espeak-ng','-v',targets[locale],'-w','/tmp/phrase.wav',phrase[1]],check=True)
+                      subprocess.run(['ffmpeg','-loglevel','error','-y','-i','/tmp/phrase.wav',str(folder/f'{i}.mp3')],check=True)
+                      assert (folder/f'{i}.mp3').stat().st_size>1000
+                  shutil.copytree(folder,pathlib.Path('dist/audio')/locale,dirs_exist_ok=True)
+                  done.append(locale)
+                  print(f'{len(done)} of 5: {name}',flush=True)
+              except Exception as e:
+                  print(f'FAILED {name}: {e}',flush=True)
+          assert done
+          PY
+      - name: Integrate successful languages
+        run: |
+          python - <<'PY'
+          import json,re,pathlib
+          p=pathlib.Path('dist/index.html')
+          s=p.read_text()
+          locales=sorted({f.parent.name for f in pathlib.Path('dist/audio').glob('*/*.mp3') if len(list(f.parent.glob('*.mp3')))==10})
+          s,n=re.subn(r'\[[^\]\n]*"et-EE"[^\]\n]*\]\.includes\(locale\)',json.dumps(locales)+'.includes(locale)',s,count=1)
+          assert n==1
+          p.write_text(s)
+          p=pathlib.Path('dist/sw.js')
+          s=p.read_text()
+          s=re.sub(r'phraseboard-v\d+', 'phraseboard-v18',s)
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist
+          git commit -m "Integrate validated extended native audio"
+          git push
