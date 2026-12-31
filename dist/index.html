@@ -36,12 +36,16 @@ function stop(){playToken++;synth?.cancel();active?.classList.remove('playing');
 const urduHindi=[
 'अरे धत','दिमाग़ छुट्टी पर है','जेब में हवा चल रही है','मैं निचोड़ा हुआ लीमूं हूँ','चोंच बंद करो','जाओ हवा खाओ','क्या खिचड़ी है','चाँद से टपके हो','दाल में कुछ काला है','रज़ाई गरम करें'
 ];
-function cleanSpeech(text){return text.replace(/[!！¡?？¿؟‼⁉⁈⁇۔…॥।]+/gu,' ').replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu,'').replace(/\s+/g,' ').trim()}
-function findVoice(locale){const lang=locale.toLowerCase();const exact=voices.filter(v=>v.lang.toLowerCase().replace('_','-')===lang);const matching=voices.filter(v=>v.lang.toLowerCase().split(/[-_]/)[0]===lang.split('-')[0]);return [...exact,...matching].find(v=>/premium|enhanced|natural/i.test(v.name))||exact[0]||matching[0]}
+function cleanSpeech(text){return text.replace(/[!！¡?？¿؟‼⁉⁈⁇۔…॥।,;،؛]+/gu,' ').replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu,'').replace(/\s+/g,' ').trim()}
+function primaryLanguage(locale){const code=locale.toLowerCase().split(/[-_]/)[0];return ({iw:'he',in:'id',no:'nb',cmn:'zh'})[code]||code}
+function findVoice(locale){const lang=locale.toLowerCase();const exact=voices.filter(v=>v.lang.toLowerCase().replace('_','-')===lang);const matching=voices.filter(v=>primaryLanguage(v.lang)===primaryLanguage(lang));return [...exact,...matching].find(v=>/premium|enhanced|natural/i.test(v.name))||exact[0]||matching[0]}
+const serbianLatin={'а':'a','б':'b','в':'v','г':'g','д':'d','ђ':'đ','е':'e','ж':'ž','з':'z','и':'i','ј':'j','к':'k','л':'l','љ':'lj','м':'m','н':'n','њ':'nj','о':'o','п':'p','р':'r','с':'s','т':'t','ћ':'ć','у':'u','ф':'f','х':'h','ц':'c','ч':'č','џ':'dž','ш':'š'};
+function latinSerbian(text){return text.replace(/[А-Яа-яЂђЈјЉљЊњЋћЏџ]/gu,c=>{const lower=c.toLowerCase(),v=serbianLatin[lower];return v?(c===lower?v:v[0].toUpperCase()+v.slice(1)):c})}
 let errorTimer;
 function speechError(message){clearTimeout(errorTimer);status.classList.add('error');status.textContent=message;errorTimer=setTimeout(()=>status.classList.remove('error'),4500)}
 function speak(text,locale,button,index){stop();clearTimeout(errorTimer);status.classList.remove('error');const token=playToken;if(!synth||!window.SpeechSynthesisUtterance){speechError('Speech is unavailable in this browser. Try Safari.');return}loadVoices();let voice=findVoice(locale);if(locale==='ur-PK'&&!voice){locale='hi-IN';text=urduHindi[index]||text;voice=findVoice(locale)}
-if(!voice&&voices.length){speechError('No matching voice on this phone. Enable '+(locale==='hi-IN'?'Hindi':languages[selected][1])+' in iPhone speech settings.');return}
+if(locale==='sr-RS'&&!voice){locale='hr-HR';text=latinSerbian(text);voice=findVoice(locale)}
+if(!voice){speechError('No suitable voice on this phone for '+languages[selected][1]+'.');return}
 const spoken=cleanSpeech(text);if(!spoken)return;utterance=new SpeechSynthesisUtterance(spoken);utterance.lang=voice?.lang||locale;if(voice)utterance.voice=voice;utterance.rate=.95;active=button;button.classList.add('playing');status.textContent='Playing…';utterance.onend=()=>{if(token!==playToken)return;button.classList.remove('playing');active=null;status.textContent='Tap a phrase to hear it.'};utterance.onerror=e=>{if(token!==playToken)return;button.classList.remove('playing');active=null;speechError('Voice unavailable. Try enabling this language in your phone’s speech settings.')};synth.speak(utterance)}
 function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e}
 function fit(){document.querySelectorAll('.phrase').forEach(b=>{const t=b.firstElementChild;if(!t)return;let scale=1;t.style.setProperty('--scale',scale);const available=b.clientHeight-parseFloat(getComputedStyle(b).paddingTop)-parseFloat(getComputedStyle(b).paddingBottom);while(t.scrollHeight>available+.5&&scale>.56){scale-=.04;t.style.setProperty('--scale',scale)}})}
